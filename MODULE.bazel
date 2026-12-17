@@ -15,3 +15,25 @@ swift_deps.from_package(
     swift = "//bazel/spm:Package.swift",
 )
 use_repo(swift_deps, "swift_package", "swiftpkg_firebase_ios_sdk", "swiftpkg_sdk_swift", "swiftpkg_swift_snapshot_testing", "swiftpkg_swiftui_introspect", "swiftpkg_viewinspector")
+
+# rules_swift only scans macOS/iOS SDKs for explicit system modules by default;
+# the watch app and widget extension (CHAR-177) also need the watchOS SDKs.
+system_sdk = use_extension("@build_bazel_rules_swift//swift:extensions.bzl", "system_sdk")
+system_sdk.configure_sdks(
+    exclude_modules = {
+        "WatchOS": [
+            "BrowserEngineKit",
+            "CoreAudio_Private",
+            "MobileGestaltPrivate",
+        ],
+        "WatchSimulator": [
+            "BrowserEngineKit",
+            "CoreAudio_Private",
+            "MobileGestaltPrivate",
+        ],
+    },
+    names = [
+        "WatchOS",
+        "WatchSimulator",
+    ],
+)

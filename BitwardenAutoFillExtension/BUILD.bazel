@@ -1,0 +1,22 @@
+load("//bazel:bwpm_extension.bzl", "bwpm_extension", "bwpm_extension_tests")
+
+# project-pm.yml: BitwardenAutoFillExtension (app-extension) + BitwardenAutoFillExtensionTests,
+# Configs/BitwardenAutoFillExtension.xcconfig.
+
+bwpm_extension(
+    name = "BitwardenAutoFillExtension",
+    bundle_id_suffix = "autofill",
+    entitlements = "Application/Support/BitwardenAutoFill.entitlements",
+    infoplist = "Application/Support/Info.plist",
+    resources = glob(["Application/Base.lproj/**"]),
+    deps = [
+        "//BitwardenKit",
+        "//BitwardenShared",
+        "@swiftpkg_sdk_swift//:BitwardenSdk",
+    ],
+)
+
+bwpm_extension_tests(
+    name = "BitwardenAutoFillExtensionTests",
+    extension = "BitwardenAutoFillExtension",
+)

@@ -1,0 +1,12 @@
+load("//bazel:bwpm_extension.bzl", "bwpm_extension")
+
+# project-pm.yml: BitwardenNotificationExtension (app-extension, no test bundle),
+# Configs/BitwardenNotificationExtension.xcconfig.
+
+bwpm_extension(
+    name = "BitwardenNotificationExtension",
+    bundle_id_suffix = "notification",
+    entitlements = "Application/Support/BitwardenNotificationExtension.entitlements",
+    infoplist = "Application/Support/Info.plist",
+    deps = ["//BitwardenShared"],
+)

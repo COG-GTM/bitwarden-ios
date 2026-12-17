@@ -1,0 +1,21 @@
+load("//bazel:bwpm_extension.bzl", "bwpm_extension", "bwpm_extension_tests")
+
+# project-pm.yml: BitwardenShareExtension (app-extension) + BitwardenShareExtensionTests,
+# Configs/BitwardenShareExtension.xcconfig.
+
+bwpm_extension(
+    name = "BitwardenShareExtension",
+    bundle_id_suffix = "share-extension",
+    entitlements = "Application/Support/BitwardenShareExtension.entitlements",
+    infoplist = "Application/Support/Info.plist",
+    deps = [
+        "//BitwardenKit",
+        "//BitwardenResources",
+        "//BitwardenShared",
+    ],
+)
+
+bwpm_extension_tests(
+    name = "BitwardenShareExtensionTests",
+    extension = "BitwardenShareExtension",
+)

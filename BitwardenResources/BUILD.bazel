@@ -23,6 +23,7 @@ genrule(
     ],
     cmd = """
         WORK="$$(mktemp -d)"
+        trap 'rm -rf "$$WORK"' EXIT
         cp -RL BitwardenResources "$$WORK/"
         sed -e "s|^output_dir: .*|output_dir: $$PWD/$(RULEDIR)/SwiftGen/|" \
             $(location //:swiftgen-bwr.yml) > "$$WORK/swiftgen-bwr.yml"

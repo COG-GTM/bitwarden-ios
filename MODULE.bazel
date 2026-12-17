@@ -33,3 +33,13 @@ filegroup(
     sha256 = "94391c1b5a845150284be69fa9499fb2600231ac8f6a3ea5da53a4b55ee174df",
     url = "https://github.com/SwiftGen/SwiftGen/releases/download/6.6.3/swiftgen-6.6.3.zip",
 )
+
+# Sourcery (version pinned in Mintfile) for hermetic generation of `*/Sourcery/Generated/AutoMockable.generated.swift`.
+http_archive(
+    name = "sourcery",
+    build_file_content = """
+exports_files(["bin/sourcery"])
+""",
+    sha256 = "4dfd413f34ff6b095025da9cad14404f1e6f9a5607dd47a94d29a8c40c9d3b91",
+    url = "https://github.com/krzysztofzablocki/Sourcery/releases/download/2.3.0/sourcery-2.3.0.zip",
+)

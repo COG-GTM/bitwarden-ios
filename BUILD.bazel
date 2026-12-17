@@ -1,1 +1,2 @@
 # Root package for the Bazel build. Module BUILD files live in each module directory.
+exports_files(glob(["swiftgen-*.yml"]))

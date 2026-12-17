@@ -1,0 +1,54 @@
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+
+# Mirrors the `BitwardenResources` framework target in project-bwk.yml / Configs/BitwardenResources-*.xcconfig.
+
+config_setting(
+    name = "release",
+    values = {"compilation_mode": "opt"},
+)
+
+# Runs swiftgen-bwr.yml (the XcodeGen SwiftGen pre-build script). Inputs are copied out of the sandbox because
+# SwiftGen's font parser skips symlinked files.
+genrule(
+    name = "swiftgen",
+    srcs = ["//:swiftgen-bwr.yml"] + glob([
+        "Fonts/**",
+        "Localizations/en.lproj/**",
+        "*.xcassets/**",
+    ]),
+    outs = [
+        "SwiftGen/Fonts.swift",
+        "SwiftGen/Localizations.swift",
+        "SwiftGen/SharedAssets.swift",
+    ],
+    cmd = """
+        WORK="$$(mktemp -d)"
+        cp -RL BitwardenResources "$$WORK/"
+        sed -e "s|^output_dir: .*|output_dir: $$PWD/$(RULEDIR)/SwiftGen/|" \
+            $(location //:swiftgen-bwr.yml) > "$$WORK/swiftgen-bwr.yml"
+        $(execpath @swiftgen//:bin/swiftgen) config run --quiet --config "$$WORK/swiftgen-bwr.yml"
+    """,
+    tools = [
+        "@swiftgen//:bin/swiftgen",
+        "@swiftgen//:templates",
+    ],
+)
+
+swift_library(
+    name = "BitwardenResources",
+    srcs = glob(
+        ["**/*.swift"],
+        exclude = ["Generated/**"],
+    ) + [":swiftgen"],
+    copts = ["-application-extension"] + select({
+        ":release": [],
+        "//conditions:default": ["-DDEBUG_MENU"],
+    }),
+    data = glob([
+        "*.xcassets/**",
+        "Fonts/**",
+        "Localizations/**",
+    ]),
+    module_name = "BitwardenResources",
+    visibility = ["//visibility:public"],
+)

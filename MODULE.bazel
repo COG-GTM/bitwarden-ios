@@ -15,3 +15,21 @@ swift_deps.from_package(
     swift = "//bazel/spm:Package.swift",
 )
 use_repo(swift_deps, "swift_package", "swiftpkg_firebase_ios_sdk", "swiftpkg_sdk_swift", "swiftpkg_swift_snapshot_testing", "swiftpkg_swiftui_introspect", "swiftpkg_viewinspector")
+
+# SwiftGen (version pinned in Mintfile) for hermetic generation of swiftgen-*.yml outputs.
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "swiftgen",
+    build_file_content = """
+exports_files(["bin/swiftgen"])
+
+filegroup(
+    name = "templates",
+    srcs = glob(["bin/SwiftGen_SwiftGenCLI.bundle/**"]),
+    visibility = ["//visibility:public"],
+)
+""",
+    sha256 = "94391c1b5a845150284be69fa9499fb2600231ac8f6a3ea5da53a4b55ee174df",
+    url = "https://github.com/SwiftGen/SwiftGen/releases/download/6.6.3/swiftgen-6.6.3.zip",
+)

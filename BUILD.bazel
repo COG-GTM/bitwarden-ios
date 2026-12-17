@@ -7,3 +7,13 @@ exports_files([
     "Sourcery/Templates/AutoMockable.stencil",
     "project-common.yml",
 ])
+
+# BitwardenWatchShared sources are compiled straight into BitwardenWatchApp and
+# BitwardenShared (project-pm.yml). No BUILD file in that dir: XcodeGen would copy
+# it into the watch app's Resources next to BitwardenWatchApp/BUILD.bazel, and
+# Xcode fails on two outputs named BUILD.bazel.
+filegroup(
+    name = "BitwardenWatchShared",
+    srcs = glob(["BitwardenWatchShared/**/*.swift"]),
+    visibility = ["//visibility:public"],
+)

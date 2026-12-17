@@ -1,0 +1,40 @@
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@build_bazel_rules_apple//apple:watchos.bzl", "watchos_extension")
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+
+# project-pm.yml: BitwardenWatchWidgetExtension (app-extension, watchOS 9.0).
+
+# Xcode build settings that rules_apple doesn't substitute in Info.plist
+# (MARKETING_VERSION / CURRENT_PROJECT_VERSION come from project-pm.yml).
+expand_template(
+    name = "Info_plist",
+    out = "Info.bazel.plist",
+    substitutions = {
+        "$(MARKETING_VERSION)": "2026.4.0",
+        "$(CURRENT_PROJECT_VERSION)": "1",
+    },
+    template = "Application/Support/Info.plist",
+)
+
+swift_library(
+    name = "BitwardenWatchWidgetExtension_lib",
+    srcs = glob(["**/*.swift"]),
+    module_name = "BitwardenWatchWidgetExtension",
+    # Only built through the watchOS bundle; building it directly would target macOS.
+    tags = ["manual"],
+)
+
+watchos_extension(
+    name = "BitwardenWatchWidgetExtension",
+    application_extension = True,
+    # Configs/BitwardenWatchWidgetExtension.xcconfig: $(BASE_WATCH_BUNDLE_ID).widget-extension
+    bundle_id = "com.8bit.bitwarden.watchkitapp.widget-extension",
+    infoplists = [":Info_plist"],
+    minimum_os_version = "9.0",
+    resources = glob([
+        "Assets.xcassets/**",
+        "*.png",
+    ]),
+    visibility = ["//visibility:public"],
+    deps = [":BitwardenWatchWidgetExtension_lib"],
+)

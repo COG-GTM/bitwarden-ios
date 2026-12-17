@@ -1,0 +1,62 @@
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@build_bazel_rules_apple//apple:watchos.bzl", "watchos_application")
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+
+# project-pm.yml: BitwardenWatchApp (single-target watchOS app, watchOS 8.0).
+
+config_setting(
+    name = "release",
+    values = {"compilation_mode": "opt"},
+)
+
+# Xcode build settings that rules_apple doesn't substitute in Info.plist
+# (MARKETING_VERSION / CURRENT_PROJECT_VERSION come from project-pm.yml,
+# PRODUCT_MODULE_NAME matches the swift_library module, WK_COMPANION_APP_BUNDLE_IDENTIFIER from Configs/BitwardenWatchApp-*.xcconfig).
+expand_template(
+    name = "Info_plist",
+    out = "Info.bazel.plist",
+    substitutions = {
+        "$(MARKETING_VERSION)": "2026.4.0",
+        "$(CURRENT_PROJECT_VERSION)": "1",
+        "$(PRODUCT_BUNDLE_PACKAGE_TYPE)": "APPL",
+        "$(PRODUCT_MODULE_NAME)": "BitwardenWatchApp",
+        "$(WK_COMPANION_APP_BUNDLE_IDENTIFIER)": "com.8bit.bitwarden",
+    },
+    template = "Info.plist",
+)
+
+swift_library(
+    name = "BitwardenWatchApp_lib",
+    srcs = glob(["**/*.swift"]) + ["//:BitwardenWatchShared"],
+    module_name = "BitwardenWatchApp",
+    # Only built through the watchOS bundle; building it directly would target macOS.
+    tags = ["manual"],
+    deps = ["@swiftpkg_firebase_ios_sdk//:FirebaseCrashlytics"],
+)
+
+watchos_application(
+    name = "BitwardenWatchApp",
+    # Debug uses AppIcon-Dev, Release uses AppIcon (Configs/BitwardenWatchApp-*.xcconfig).
+    app_icons = select({
+        ":release": glob(["Assets.xcassets/AppIcon.appiconset/**"]),
+        "//conditions:default": glob(["Assets.xcassets/AppIcon-Dev.appiconset/**"]),
+    }),
+    # Configs/WatchCommon.xcconfig: $(BASE_BUNDLE_ID).watchkitapp
+    bundle_id = "com.8bit.bitwarden.watchkitapp",
+    extensions = ["//BitwardenWatchWidgetExtension"],
+    infoplists = [":Info_plist"],
+    minimum_os_version = "8.0",
+    resources = glob(
+        [
+            "Assets.xcassets/**",
+            "Entities/BitwardenDB.xcdatamodeld/**",
+            "Localization/**/*.strings",
+        ],
+        exclude = ["Assets.xcassets/*.appiconset/**"],
+    ) + [
+        "GoogleService-Info.plist",
+        "PrivacyInfo.xcprivacy",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [":BitwardenWatchApp_lib"],
+)

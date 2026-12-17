@@ -1,0 +1,37 @@
+load("@build_bazel_rules_apple//apple:ios.bzl", "ios_unit_test")
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+
+# Mirrors the `Networking` / `NetworkingTests` targets in project-bwk.yml.
+# Deployment target (iOS 15) and simulator come from //.bazelrc.
+
+swift_library(
+    name = "Networking",
+    srcs = glob(
+        ["Sources/**/*.swift"],
+        exclude = ["**/Tests/**"],
+    ),
+    # SWIFT_STRICT_CONCURRENCY: complete, APPLICATION_EXTENSION_API_ONLY: true
+    copts = [
+        "-strict-concurrency=complete",
+        "-application-extension",
+    ],
+    module_name = "Networking",
+    visibility = ["//visibility:public"],
+)
+
+swift_library(
+    name = "NetworkingTestsLib",
+    testonly = True,
+    srcs = glob(["Tests/**/*.swift"]),
+    copts = ["-strict-concurrency=complete"],
+    module_name = "NetworkingTests",
+    deps = [":Networking"],
+)
+
+ios_unit_test(
+    name = "NetworkingTests",
+    bundle_id = "com.8bit.NetworkingTests",
+    infoplists = ["Tests/NetworkingTests/Support/Info.plist"],
+    minimum_os_version = "15.0",
+    deps = [":NetworkingTestsLib"],
+)

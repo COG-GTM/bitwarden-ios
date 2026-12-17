@@ -89,3 +89,4 @@ jobs:
           echo "🌿 branch name: $_BRANCH_NAME"
           gh workflow run ci-bwpm.yml --ref "$_BRANCH_NAME" -f build-mode=CI
           gh workflow run ci-bwa.yml --ref "$_BRANCH_NAME" -f build-mode=CI
+          gh workflow run test-bazel.yml --ref "$_BRANCH_NAME"

@@ -31,10 +31,13 @@ NON_APP = [
     "**/__Snapshots__/**",
 ]
 
-# App extensions embedded by project-pm.yml (BitwardenActionExtension, BitwardenAutoFillExtension,
-# BitwardenNotificationExtension, BitwardenShareExtension). Their BUILD files land in CHAR-176
-# (devin/char-176-bazel-extensions); add their labels here once it merges.
-EXTENSIONS = []
+# App extensions embedded by project-pm.yml (CHAR-176).
+EXTENSIONS = [
+    "//BitwardenActionExtension",
+    "//BitwardenAutoFillExtension",
+    "//BitwardenNotificationExtension",
+    "//BitwardenShareExtension",
+]
 
 # Xcode build settings that rules_apple doesn't substitute in Info.plist.
 expand_template(
@@ -79,6 +82,11 @@ swift_library(
             "-DDEBUG_MENU",
         ],
     }),
+    # AppIntents is iOS 16+ and the app targets iOS 15; also lets rules_apple's app_intents aspect find it.
+    linkopts = [
+        "-weak_framework",
+        "AppIntents",
+    ],
     module_name = "Bitwarden",
     visibility = ["//visibility:public"],
     deps = [
@@ -105,6 +113,8 @@ ios_application(
         ":release": glob(["Application/Support/Assets.xcassets/AppIcon.appiconset/**"]),
         "//conditions:default": glob(["Application/Support/Assets.xcassets/AppIcon-Dev.appiconset/**"]),
     }),
+    # Generates Metadata.appintents for the AppShortcutsProvider, as Xcode's appintentsmetadataprocessor does.
+    app_intents = [":BitwardenLib"],
     bundle_id = BASE_BUNDLE_ID,
     entitlements = ":entitlements",
     extensions = EXTENSIONS,

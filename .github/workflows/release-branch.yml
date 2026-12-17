@@ -89,4 +89,6 @@ jobs:
           echo "🌿 branch name: $_BRANCH_NAME"
           gh workflow run ci-bwpm.yml --ref "$_BRANCH_NAME" -f build-mode=CI
           gh workflow run ci-bwa.yml --ref "$_BRANCH_NAME" -f build-mode=CI
-          gh workflow run test-bazel.yml --ref "$_BRANCH_NAME"
+          if git cat-file -e "origin/$_BRANCH_NAME:.github/workflows/test-bazel.yml" 2>/dev/null; then
+            gh workflow run test-bazel.yml --ref "$_BRANCH_NAME"
+          fi

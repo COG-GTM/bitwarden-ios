@@ -1,0 +1,34 @@
+load("//bazel:bwpm_extension.bzl", "bwpm_extension", "bwpm_extension_tests")
+
+# project-pm.yml: BitwardenActionExtension (app-extension) + BitwardenActionExtensionTests,
+# Configs/BitwardenActionExtension-*.xcconfig.
+
+config_setting(
+    name = "release",
+    values = {"compilation_mode": "opt"},
+)
+
+bwpm_extension(
+    name = "BitwardenActionExtension",
+    # ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon-Dev in Debug, $(APPICON_NAME) (AppIcon) in Release.
+    app_icons = ["Application/Support/Assets.xcassets/Contents.json"] + select({
+        ":release": glob(["Application/Support/Assets.xcassets/AppIcon.appiconset/**"]),
+        "//conditions:default": glob(["Application/Support/Assets.xcassets/AppIcon-Dev.appiconset/**"]),
+    }),
+    bundle_id_suffix = "find-login-action-extension",
+    entitlements = "Application/Support/BitwardenActionExtension.entitlements",
+    infoplist = "Application/Support/Info.plist",
+    resources = glob([
+        "Application/Support/Base.lproj/**",
+        "Application/Support/Media.xcassets/**",
+    ]) + ["Application/Support/extension.js"],
+    deps = [
+        "//BitwardenKit",
+        "//BitwardenShared",
+    ],
+)
+
+bwpm_extension_tests(
+    name = "BitwardenActionExtensionTests",
+    extension = "BitwardenActionExtension",
+)

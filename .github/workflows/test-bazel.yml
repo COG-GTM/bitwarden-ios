@@ -64,11 +64,19 @@ jobs:
 
       - name: Bazel test
         run: |
+          set +e
           bazel test --config=ci \
             --repository_cache=~/.cache/bazel-repo-cache \
             --ios_simulator_device="$_SIMULATOR_NAME" \
             --ios_simulator_version="$_SIMULATOR_VERSION" \
             //...
+          rc=$?
+          # Exit code 4: build succeeded but no test targets exist yet.
+          if [ "$rc" -eq 4 ]; then
+            echo "::warning::bazel test found no test targets"
+            exit 0
+          fi
+          exit "$rc"
 
       - name: Save Bazel caches
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

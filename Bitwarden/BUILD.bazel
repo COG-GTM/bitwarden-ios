@@ -110,8 +110,8 @@ ios_application(
     name = "Bitwarden",
     # ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon-Dev in Debug, $(APPICON_NAME) = AppIcon in Release.
     app_icons = select({
-        ":release": glob(["Application/Support/Assets.xcassets/AppIcon.appiconset/**"]),
-        "//conditions:default": glob(["Application/Support/Assets.xcassets/AppIcon-Dev.appiconset/**"]),
+        ":release": glob(["Application/Support/AppIcon.icon/**"]),
+        "//conditions:default": glob(["Application/Support/AppIcon-Dev.icon/**"]),
     }),
     # Generates Metadata.appintents for the AppShortcutsProvider, as Xcode's appintentsmetadataprocessor does.
     app_intents = [":BitwardenLib"],

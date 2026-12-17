@@ -94,6 +94,7 @@ def bwpm_extension_tests(name, extension):
     ios_unit_test(
         name = name,
         bundle_id = "com.8bit." + name,
+        data = [":" + extension],
         # The test bundles only compile GlobalTestHelpers for now; no XCTest cases run.
         env = {
             "ERROR_ON_NO_TESTS_RAN": "0",

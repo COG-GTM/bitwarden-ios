@@ -29,9 +29,15 @@ sed -i.bak "s/$CURRENT_HASH/$SDK_SWIFT_REF/g" "$PACKAGE_RESOLVED"
 echo "✅ Updated revision in $PACKAGE_RESOLVED"
 
 # Update the Bazel SwiftPM pins (rules_swift_package_manager)
-BAZEL_HASH=$(jq -r '.pins[] | select(.identity == "sdk-swift") | .state.revision' bazel/spm/Package.resolved)
-for BAZEL_FILE in bazel/spm/Package.swift bazel/spm/Package.resolved MODULE.bazel.lock; do
+BAZEL_RESOLVED="bazel/spm/Package.resolved"
+BAZEL_HASH=$(jq -r '.pins[] | select(.identity == "sdk-swift") | .state.revision' "$BAZEL_RESOLVED")
+OLD_RESOLVED_DIGEST=$(shasum -a 256 "$BAZEL_RESOLVED" | cut -d ' ' -f 1)
+for BAZEL_FILE in bazel/spm/Package.swift "$BAZEL_RESOLVED" MODULE.bazel.lock; do
     echo "🔧 Updating revision in $BAZEL_FILE..."
     sed -i.bak "s/$BAZEL_HASH/$SDK_SWIFT_REF/g" "$BAZEL_FILE"
     echo "✅ Updated revision in $BAZEL_FILE"
 done
+# MODULE.bazel.lock also records the digest of Package.resolved as a swift_deps input.
+NEW_RESOLVED_DIGEST=$(shasum -a 256 "$BAZEL_RESOLVED" | cut -d ' ' -f 1)
+sed -i.bak "s/$OLD_RESOLVED_DIGEST/$NEW_RESOLVED_DIGEST/g" MODULE.bazel.lock
+echo "✅ Updated Package.resolved digest in MODULE.bazel.lock"

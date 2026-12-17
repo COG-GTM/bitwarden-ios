@@ -1,0 +1,169 @@
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@build_bazel_rules_apple//apple:ios.bzl", "ios_application", "ios_unit_test")
+load("@build_bazel_rules_apple//apple:resources.bzl", "apple_bundle_import")
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+load("//bazel:versions.bzl", "CURRENT_PROJECT_VERSION", "MARKETING_VERSION")
+
+# Mirrors the `Bitwarden` application and `BitwardenTests` targets in project-pm.yml (CommonTarget / TestTarget
+# templates in project-common.yml) and Configs/Bitwarden-*.xcconfig + Configs/Common-bwpm.xcconfig.
+
+config_setting(
+    name = "release",
+    values = {"compilation_mode": "opt"},
+)
+
+# Configs/Common-bwpm.xcconfig.
+BASE_BUNDLE_ID = "com.8bit.bitwarden"
+
+DEVELOPMENT_TEAM = "LTZ2PFU5D6"
+
+SHARED_APP_GROUP_IDENTIFIER = "group.com.bitwarden.bitwarden-authenticator"
+
+# CommonTarget excludes.
+NON_APP = [
+    "**/*Tests.*",
+    "**/.gitignore",
+    "**/Fixtures/**",
+    "**/Mocks/**",
+    "**/Sourcery/**",
+    "**/TestHelpers/**",
+    "**/Tests/**",
+    "**/__Snapshots__/**",
+]
+
+# App extensions embedded by project-pm.yml (BitwardenActionExtension, BitwardenAutoFillExtension,
+# BitwardenNotificationExtension, BitwardenShareExtension). Their BUILD files land in CHAR-176
+# (devin/char-176-bazel-extensions); add their labels here once it merges.
+EXTENSIONS = []
+
+# Xcode build settings that rules_apple doesn't substitute in Info.plist.
+expand_template(
+    name = "Info_plist",
+    out = "Info.bazel.plist",
+    substitutions = {
+        "$(AppIdentifierPrefix)": DEVELOPMENT_TEAM + ".",
+        "$(BASE_BUNDLE_ID)": BASE_BUNDLE_ID,
+        "$(BMPW_BUNDLE_DISPLAY_NAME)": "Bitwarden",
+        "$(CURRENT_PROJECT_VERSION)": CURRENT_PROJECT_VERSION,
+        "$(MARKETING_VERSION)": MARKETING_VERSION,
+        "$(PRODUCT_BUNDLE_PACKAGE_TYPE)": "APPL",
+        "$(PRODUCT_MODULE_NAME)": "Bitwarden",
+        "${SHARED_APP_GROUP_IDENTIFIER}": SHARED_APP_GROUP_IDENTIFIER,
+    },
+    template = "Application/Support/Info.plist",
+)
+
+expand_template(
+    name = "entitlements",
+    out = "Bitwarden.bazel.entitlements",
+    substitutions = {
+        "$(AppIdentifierPrefix)": DEVELOPMENT_TEAM + ".",
+        "$(BASE_BUNDLE_ID)": BASE_BUNDLE_ID,
+        "$(CFBundleIdentifier)": BASE_BUNDLE_ID,
+        "$(SHARED_APP_GROUP_IDENTIFIER)": SHARED_APP_GROUP_IDENTIFIER,
+    },
+    template = "Application/Support/Bitwarden.entitlements",
+)
+
+swift_library(
+    name = "BitwardenLib",
+    srcs = glob(
+        ["**/*.swift"],
+        exclude = NON_APP,
+    ),
+    # SWIFT_ACTIVE_COMPILATION_CONDITIONS: PREVIEWS + $(BITWARDEN_FLAGS) in Debug, $(BITWARDEN_FLAGS) in Release.
+    copts = select({
+        ":release": [],
+        "//conditions:default": [
+            "-DPREVIEWS",
+            "-DDEBUG_MENU",
+        ],
+    }),
+    module_name = "Bitwarden",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//AuthenticatorBridgeKit",
+        "//BitwardenKit",
+        "//BitwardenResources",
+        "//BitwardenShared",
+        "//Networking",
+        "@swiftpkg_firebase_ios_sdk//:FirebaseCrashlytics",
+        "@swiftpkg_sdk_swift//:BitwardenSdk",
+    ],
+)
+
+# The committed Settings.bundle (the "Update Acknowledgements" pre-build script only refreshes it via LicensePlist).
+apple_bundle_import(
+    name = "SettingsBundle",
+    bundle_imports = glob(["Application/Support/Settings.bundle/**"]),
+)
+
+ios_application(
+    name = "Bitwarden",
+    # ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon-Dev in Debug, $(APPICON_NAME) = AppIcon in Release.
+    app_icons = select({
+        ":release": glob(["Application/Support/Assets.xcassets/AppIcon.appiconset/**"]),
+        "//conditions:default": glob(["Application/Support/Assets.xcassets/AppIcon-Dev.appiconset/**"]),
+    }),
+    bundle_id = BASE_BUNDLE_ID,
+    entitlements = ":entitlements",
+    extensions = EXTENSIONS,
+    families = [
+        "iphone",
+        "ipad",
+    ],
+    infoplists = [":Info_plist"],
+    launch_storyboard = "Application/Support/Resources/LaunchScreen.storyboard",
+    minimum_os_version = "15.0",
+    resources = glob(
+        [
+            "Application/Support/AppShortcutsLocalizations/**",
+            "Application/Support/Assets.xcassets/**",
+        ],
+        exclude = ["Application/Support/Assets.xcassets/*.appiconset/**"],
+    ) + [
+        "Application/Support/GoogleService-Info.plist",
+        "Application/Support/PrivacyInfo.xcprivacy",
+    ],
+    settings_bundle = ":SettingsBundle",
+    visibility = ["//visibility:public"],
+    watch_application = "//BitwardenWatchApp",
+    deps = [":BitwardenLib"],
+)
+
+swift_library(
+    name = "BitwardenTestsLib",
+    testonly = True,
+    srcs = glob(
+        [
+            "**/*Tests.swift",
+            "**/TestHelpers/**/*.swift",
+        ],
+        exclude = [
+            "**/*SnapshotTests.swift",
+            "**/*ViewInspectorTests.swift",
+        ],
+    ) + ["//:GlobalTestHelpers"],
+    # main.swift looks up `BitwardenTests.TestingAppDelegate` when hosting the tests.
+    module_name = "BitwardenTests",
+    deps = [
+        ":BitwardenLib",
+        "//BitwardenKit",
+        "//BitwardenKit:BitwardenKitMocks",
+        "//BitwardenShared",
+        "//BitwardenShared:BitwardenSharedMocks",
+        "//TestHelpers",
+        "@swiftpkg_sdk_swift//:BitwardenSdk",
+    ],
+)
+
+ios_unit_test(
+    name = "BitwardenTests",
+    bundle_id = "com.8bit.BitwardenTests",
+    env = {"TZ": "UTC"},
+    infoplists = ["Application/TestHelpers/Support/Info.plist"],
+    minimum_os_version = "15.0",
+    runner = "//bazel:test_runner",
+    test_host = ":Bitwarden",
+    deps = [":BitwardenTestsLib"],
+)

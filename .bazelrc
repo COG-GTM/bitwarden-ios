@@ -1,0 +1,21 @@
+common --enable_bzlmod
+
+# Match XcodeGen deployment targets (project-common.yml).
+build --ios_minimum_os=15.0
+build --watchos_minimum_os=8.0
+build --ios_simulator_device="iPhone 17"
+build --ios_multi_cpus=sim_arm64
+
+build --incompatible_strict_action_env
+build --verbose_failures
+build --features=swift.use_global_module_cache
+build --disk_cache=~/.cache/bazel-disk-cache
+
+test --test_output=errors
+
+# CI: `bazel build --config=ci //...`
+build:ci --curses=no
+build:ci --color=yes
+build:ci --show_progress_rate_limit=30
+
+try-import %workspace%/user.bazelrc

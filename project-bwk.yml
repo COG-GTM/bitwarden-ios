@@ -231,6 +231,8 @@ targets:
         INFOPLIST_FILE: BitwardenResources/Info.plist
     sources:
       - path: BitwardenResources
+        excludes:
+          - "**/BUILD.bazel"
       - path: BitwardenResources/Generated/Fonts.swift
         optional: true
       - path: BitwardenResources/Generated/Localizations.swift
@@ -279,6 +281,7 @@ targets:
     sources:
       - path: Networking
         excludes:
+          - "**/BUILD.bazel"
           - "**/Tests/*"
   NetworkingTests:
     type: bundle.unit-test
@@ -289,6 +292,8 @@ targets:
         SWIFT_STRICT_CONCURRENCY: complete
     sources:
       - path: Networking
+        excludes:
+          - "**/BUILD.bazel"
         includes:
           - "**/Tests/*"
     dependencies:
@@ -304,6 +309,7 @@ targets:
     sources:
       - path: TestHelpers
         excludes:
+          - "**/BUILD.bazel"
           - "**/Info.plist"
     dependencies:
       - target: Networking
@@ -317,6 +323,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
     sources:
       - path: ViewInspectorTestHelpers
+        excludes:
+          - "**/BUILD.bazel"
     dependencies:
       - package: ViewInspector
 

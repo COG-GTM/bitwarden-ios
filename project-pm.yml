@@ -170,6 +170,8 @@ targets:
       - path: swiftgen-pm.yml
         buildPhase: none
       - path: BitwardenResources/Localizations  # Needed for AppIntent.
+        excludes:
+          - "**/BUILD.bazel"
     dependencies:
       - target: BitwardenShared
       - target: BitwardenActionExtension
@@ -215,6 +217,8 @@ targets:
       sourcesPath: Bitwarden
     sources:
       - path: GlobalTestHelpers
+        excludes:
+          - "**/BUILD.bazel"
     dependencies:
       - target: Bitwarden
       - target: BitwardenShared
@@ -251,6 +255,8 @@ targets:
       sourcesPath: BitwardenActionExtension
     sources:
       - path: GlobalTestHelpers
+        excludes:
+          - "**/BUILD.bazel"
     dependencies:
       - target: BitwardenActionExtension
       - target: BitwardenShared
@@ -288,6 +294,8 @@ targets:
       sourcesPath: BitwardenAutoFillExtension
     sources:
       - path: GlobalTestHelpers
+        excludes:
+          - "**/BUILD.bazel"
     dependencies:
       - target: BitwardenAutoFillExtension
       - target: BitwardenShared
@@ -342,6 +350,8 @@ targets:
       sourcesPath: BitwardenShareExtension
     sources:
       - path: GlobalTestHelpers
+        excludes:
+          - "**/BUILD.bazel"
     dependencies:
       - target: BitwardenShareExtension
       - target: BitwardenShared
@@ -374,6 +384,8 @@ targets:
       - path: BitwardenShared/UI/Platform/Application/Support/Generated/Assets.swift
         optional: true
       - path: BitwardenWatchShared
+        excludes:
+          - "**/BUILD.bazel"
     dependencies:
       - package: BitwardenSdk
       - target: BitwardenKit/AuthenticatorBridgeKit
@@ -425,6 +437,8 @@ targets:
       sourcesPath: BitwardenShared
     sources:
       - path: GlobalTestHelpers
+        excludes:
+          - "**/BUILD.bazel"
     dependencies:
       - target: Bitwarden
       - target: BitwardenShared
@@ -454,6 +468,8 @@ targets:
       sourcesPath: BitwardenShared
     sources:
       - path: GlobalTestHelpers
+        excludes:
+          - "**/BUILD.bazel"
     dependencies:
       - target: Bitwarden
       - target: BitwardenShared
@@ -484,6 +500,8 @@ targets:
       sourcesPath: BitwardenShared
     sources:
       - path: GlobalTestHelpers
+        excludes:
+          - "**/BUILD.bazel"
     dependencies:
       - target: Bitwarden
       - target: BitwardenShared
@@ -508,7 +526,11 @@ targets:
         INFOPLIST_FILE: BitwardenWatchApp/Info.plist
     sources:
       - path: BitwardenWatchApp
+        excludes:
+          - "**/BUILD.bazel"
       - path: BitwardenWatchShared
+        excludes:
+          - "**/BUILD.bazel"
       - path: BitwardenWatchApp/GoogleService-Info.plist
         buildPhase: resources
     dependencies:
@@ -528,3 +550,5 @@ targets:
         INFOPLIST_FILE: BitwardenWatchWidgetExtension/Application/Support/Info.plist
     sources:
       - path: BitwardenWatchWidgetExtension
+        excludes:
+          - "**/BUILD.bazel"

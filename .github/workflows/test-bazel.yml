@@ -1,0 +1,87 @@
+name: Test Password Manager (Bazel)
+
+on:
+  push:
+    branches:
+      - main
+      - release/**/*
+  pull_request:
+    types: [opened, synchronize]
+    paths-ignore:
+      - Authenticator/**
+      - AuthenticatorShared/**
+  workflow_dispatch:
+
+jobs:
+  bazel:
+    name: Bazel build and test
+    runs-on: macos-26-xlarge
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Optimize macOS Runner
+        uses: ./.github/actions/macos-runner-tuneup
+
+      - name: Read Xcode version and simulator configuration
+        run: |
+          echo "_XCODE_VERSION=$(tr -d '\n' < .xcode-version)" >> "$GITHUB_ENV"
+          echo "_SIMULATOR_NAME=$(tr -d '\n' < .test-simulator-device-name)" >> "$GITHUB_ENV"
+          echo "_SIMULATOR_VERSION=$(tr -d '\n' < .test-simulator-ios-version)" >> "$GITHUB_ENV"
+
+      - name: Set Xcode version
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: ${{ env._XCODE_VERSION }}
+
+      - name: Restore Bazel caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/bazel-disk-cache
+            ~/.cache/bazel-repo-cache
+          key: ${{ runner.os }}-bazel-${{ env._XCODE_VERSION }}-${{ hashFiles('MODULE.bazel.lock', 'bazel/spm/Package.resolved', '.bazelversion') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-bazel-${{ env._XCODE_VERSION }}-${{ hashFiles('MODULE.bazel.lock', 'bazel/spm/Package.resolved', '.bazelversion') }}-
+            ${{ runner.os }}-bazel-${{ env._XCODE_VERSION }}-
+
+      - name: Install Bazelisk
+        run: brew install bazelisk
+
+      - name: Bazel build
+        run: |
+          bazel build --config=ci \
+            --repository_cache=~/.cache/bazel-repo-cache \
+            --ios_simulator_device="$_SIMULATOR_NAME" \
+            --ios_simulator_version="$_SIMULATOR_VERSION" \
+            //...
+
+      - name: Bazel test
+        run: |
+          bazel test --config=ci \
+            --repository_cache=~/.cache/bazel-repo-cache \
+            --ios_simulator_device="$_SIMULATOR_NAME" \
+            --ios_simulator_version="$_SIMULATOR_VERSION" \
+            //...
+
+      - name: Save Bazel caches
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/bazel-disk-cache
+            ~/.cache/bazel-repo-cache
+          key: ${{ runner.os }}-bazel-${{ env._XCODE_VERSION }}-${{ hashFiles('MODULE.bazel.lock', 'bazel/spm/Package.resolved', '.bazelversion') }}-${{ github.sha }}
+
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: bazel-testlogs
+          path: bazel-testlogs/**/test.log

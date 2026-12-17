@@ -1,0 +1,305 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@build_bazel_rules_apple//apple:ios.bzl", "ios_application", "ios_unit_test")
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+load("//bazel:sourcery.bzl", "sourcery_mocks")
+
+# Mirrors the `BitwardenShared`, `BitwardenSharedMocks`, `BitwardenSharedTests`, `BitwardenSharedSnapshotTests` and
+# `BitwardenSharedViewInspectorTests` targets in project-pm.yml (CommonTarget / SourceryTarget / MocksTarget /
+# TestTarget / SnapshotTestTarget / ViewInspectorTestTarget templates in project-common.yml) and
+# Configs/BitwardenShared-*.xcconfig / Configs/BitwardenSharedTests-*.xcconfig.
+
+config_setting(
+    name = "release",
+    values = {"compilation_mode": "opt"},
+)
+
+SWIFTGEN_OUTPUT = "UI/Platform/Application/Support/Generated"
+
+# CommonTarget excludes.
+NON_FRAMEWORK = [
+    "**/*Tests.*",
+    "**/.gitignore",
+    "**/Fixtures/**",
+    "**/Mocks/**",
+    "**/Sourcery/**",
+    "**/TestHelpers/**",
+    "**/Tests/**",
+    "**/__Snapshots__/**",
+    SWIFTGEN_OUTPUT + "/**",
+]
+
+# BITWARDEN_FLAGS: DEBUG_MENU in Debug, empty in Release.
+BITWARDEN_FLAGS = select({
+    ":release": [],
+    "//conditions:default": ["-DDEBUG_MENU"],
+})
+
+TEST_DEPS = [
+    ":BitwardenShared",
+    ":BitwardenSharedMocks",
+    "//AuthenticatorBridgeKit",
+    "//AuthenticatorBridgeKit:AuthenticatorBridgeKitMocks",
+    "//BitwardenKit",
+    "//BitwardenKit:BitwardenKitMocks",
+    "//BitwardenResources",
+    "//BitwardenSdkMocks",
+    "//Networking",
+    "//TestHelpers",
+    "@swiftpkg_sdk_swift//:BitwardenSdk",
+]
+
+# Temporary stub for TEST_HOST: XcodeGen hosts the test bundles in Bitwarden.app, which isn't a Bazel target yet.
+# A host app is needed for UNUserNotificationCenter and keychain access. Its sources are generated so no
+# extra .swift file lands in BitwardenShared/ (XcodeGen compiles everything in it into the framework).
+write_file(
+    name = "test_host_main",
+    out = "test_host/main.swift",
+    content = [
+        "import UIKit",
+        "",
+        "_ = UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, nil)",
+    ],
+)
+
+write_file(
+    name = "test_host_infoplist",
+    out = "test_host/Info.plist",
+    content = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+        '<plist version="1.0">',
+        "<dict>",
+        "    <key>BitwardenAppIdentifier</key>",
+        "    <string>com.8bit.bitwarden</string>",
+        "    <key>CFBundleExecutable</key>",
+        "    <string>$(EXECUTABLE_NAME)</string>",
+        "    <key>CFBundleIdentifier</key>",
+        "    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>",
+        "    <key>CFBundleName</key>",
+        "    <string>$(PRODUCT_NAME)</string>",
+        "    <key>CFBundlePackageType</key>",
+        "    <string>APPL</string>",
+        "    <key>CFBundleShortVersionString</key>",
+        "    <string>1.0</string>",
+        "    <key>CFBundleVersion</key>",
+        "    <string>1</string>",
+        "    <key>UILaunchScreen</key>",
+        "    <dict/>",
+        "</dict>",
+        "</plist>",
+    ],
+)
+
+# Mirrors the app group and keychain group of Bitwarden.entitlements (DataStore and keychain tests need them).
+write_file(
+    name = "test_host_entitlements",
+    out = "test_host/TestHost.entitlements",
+    content = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+        '<plist version="1.0">',
+        "<dict>",
+        "    <key>com.apple.security.application-groups</key>",
+        "    <array>",
+        "        <string>group.com.8bit.bitwarden</string>",
+        "    </array>",
+        "    <key>keychain-access-groups</key>",
+        "    <array>",
+        "        <string>com.8bit.bitwarden</string>",
+        "    </array>",
+        "</dict>",
+        "</plist>",
+    ],
+)
+
+swift_library(
+    name = "TestHostLib",
+    testonly = True,
+    srcs = [":test_host_main"],
+    module_name = "BitwardenSharedTestHost",
+)
+
+ios_application(
+    name = "TestHost",
+    testonly = True,
+    bundle_id = "com.8bit.bitwarden",
+    entitlements = ":test_host_entitlements",
+    families = [
+        "iphone",
+        "ipad",
+    ],
+    infoplists = [":test_host_infoplist"],
+    minimum_os_version = "15.0",
+    deps = [":TestHostLib"],
+)
+
+TEST_SRCS = glob(["**/TestHelpers/**/*.swift"]) + ["//:GlobalTestHelpers"]
+
+# "SwiftGen" pre-build script: runs swiftgen-pm.yml (Images.xcassets -> Assets.swift). Inputs are copied out of the
+# sandbox because SwiftGen skips symlinked files.
+genrule(
+    name = "swiftgen",
+    srcs = ["//:swiftgen-pm.yml"] + glob(["UI/Platform/Application/Support/Images.xcassets/**"]),
+    outs = ["SwiftGen/Assets.swift"],
+    cmd = """
+        WORK="$$(mktemp -d)"
+        trap 'rm -rf "$$WORK"' EXIT
+        mkdir -p "$$WORK/BitwardenShared/UI/Platform/Application/Support"
+        cp -RL BitwardenShared/UI/Platform/Application/Support/Images.xcassets \
+            "$$WORK/BitwardenShared/UI/Platform/Application/Support/"
+        sed -e "s|^output_dir: .*|output_dir: $$PWD/$(RULEDIR)/SwiftGen/|" \
+            $(location //:swiftgen-pm.yml) > "$$WORK/swiftgen-pm.yml"
+        $(execpath @swiftgen//:bin/swiftgen) config run --quiet --config "$$WORK/swiftgen-pm.yml"
+    """,
+    tools = [
+        "@swiftgen//:bin/swiftgen",
+        "@swiftgen//:templates",
+    ],
+)
+
+swift_library(
+    name = "BitwardenShared",
+    srcs = glob(
+        ["**/*.swift"],
+        exclude = NON_FRAMEWORK,
+    ) + [
+        ":swiftgen",
+        "//:BitwardenWatchShared",
+    ],
+    # APPLICATION_EXTENSION_API_ONLY: true; SWIFT_ACTIVE_COMPILATION_CONDITIONS += $(BITWARDEN_FLAGS).
+    copts = ["-application-extension"] + BITWARDEN_FLAGS,
+    # Images.xcassets, PreviewContent assets and Bitwarden.xcdatamodeld (loaded via Bundle(for: DataStore.self)).
+    data = glob(
+        ["**/*"],
+        exclude = NON_FRAMEWORK + [
+            "**/*.swift",
+            "**/Info.plist",
+            "BUILD.bazel",
+        ],
+    ),
+    module_name = "BitwardenShared",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//AuthenticatorBridgeKit",
+        "//BitwardenKit",
+        "//BitwardenResources",
+        "//Networking",
+        "@swiftpkg_sdk_swift//:BitwardenSdk",
+    ],
+)
+
+# "Sourcery" pre-build script (Scripts/generate-mocks.sh BitwardenShared). sourcery.yml also scans
+# Networking/Sources/Networking and the SDK (BITWARDEN_SDK_PATH).
+sourcery_mocks(
+    name = "sourcery",
+    srcs = glob(
+        ["**/*.swift"],
+        exclude = ["Sourcery/Generated/**"],
+    ),
+    config = "Sourcery/sourcery.yml",
+    libs = ["//Networking"],
+    sdk = ["@swiftpkg_sdk_swift//:BitwardenSdk"],
+)
+
+swift_library(
+    name = "BitwardenSharedMocks",
+    testonly = True,
+    srcs = glob([
+        "**/Fixtures/**/*.swift",
+        "**/Mocks/**/*.swift",
+    ]) + [":sourcery"],
+    copts = BITWARDEN_FLAGS,
+    # JSON fixtures, loaded via BitwardenSharedMocksBundleFinder.
+    data = glob(
+        [
+            "**/Fixtures/**",
+            "**/Mocks/**",
+        ],
+        exclude = ["**/*.swift"],
+    ),
+    module_name = "BitwardenSharedMocks",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":BitwardenShared",
+        "//AuthenticatorBridgeKit",
+        "//BitwardenKit",
+        "//Networking",
+        "//TestHelpers",
+        "@swiftpkg_sdk_swift//:BitwardenSdk",
+    ],
+)
+
+swift_library(
+    name = "BitwardenSharedTestsLib",
+    testonly = True,
+    srcs = glob(
+        ["**/*Tests*.swift"],
+        exclude = [
+            "**/*SnapshotTests*.swift",
+            "**/*ViewInspectorTests*.swift",
+        ],
+    ) + TEST_SRCS,
+    copts = BITWARDEN_FLAGS,
+    module_name = "BitwardenSharedTests",
+    deps = TEST_DEPS + ["@swiftpkg_swift_snapshot_testing//:InlineSnapshotTesting"],
+)
+
+ios_unit_test(
+    name = "BitwardenSharedTests",
+    bundle_id = "com.8bit.BitwardenSharedTests",
+    env = {"TZ": "UTC"},
+    infoplists = ["UI/Platform/Application/TestHelpers/Support/Info.plist"],
+    minimum_os_version = "15.0",
+    runner = "//bazel:test_runner",
+    test_host = ":TestHost",
+    deps = [":BitwardenSharedTestsLib"],
+)
+
+swift_library(
+    name = "BitwardenSharedSnapshotTestsLib",
+    testonly = True,
+    srcs = glob(["**/*SnapshotTests*.swift"]) + TEST_SRCS,
+    copts = BITWARDEN_FLAGS,
+    module_name = "BitwardenSharedSnapshotTests",
+    deps = TEST_DEPS + [
+        "@swiftpkg_swift_snapshot_testing//:InlineSnapshotTesting",
+        "@swiftpkg_swift_snapshot_testing//:SnapshotTesting",
+    ],
+)
+
+ios_unit_test(
+    name = "BitwardenSharedSnapshotTests",
+    bundle_id = "com.8bit.BitwardenSharedSnapshotTests",
+    data = glob(["**/__Snapshots__/**"]),
+    # Every snapshot test is currently `disabletest_*`, as in the Xcode project.
+    env = {
+        "ERROR_ON_NO_TESTS_RAN": "0",
+        "TZ": "UTC",
+    },
+    infoplists = ["UI/Platform/Application/TestHelpers/Support/Info.plist"],
+    minimum_os_version = "15.0",
+    runner = "//bazel:test_runner",
+    deps = [":BitwardenSharedSnapshotTestsLib"],
+)
+
+swift_library(
+    name = "BitwardenSharedViewInspectorTestsLib",
+    testonly = True,
+    srcs = glob(["**/*ViewInspectorTests*.swift"]) + TEST_SRCS,
+    copts = BITWARDEN_FLAGS,
+    module_name = "BitwardenSharedViewInspectorTests",
+    deps = TEST_DEPS + [
+        "//ViewInspectorTestHelpers",
+        "@swiftpkg_viewinspector//:ViewInspector",
+    ],
+)
+
+ios_unit_test(
+    name = "BitwardenSharedViewInspectorTests",
+    bundle_id = "com.8bit.BitwardenSharedViewInspectorTests",
+    env = {"TZ": "UTC"},
+    infoplists = ["UI/Platform/Application/TestHelpers/Support/Info.plist"],
+    minimum_os_version = "15.0",
+    runner = "//bazel:test_runner",
+    deps = [":BitwardenSharedViewInspectorTestsLib"],
+)

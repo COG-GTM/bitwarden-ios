@@ -17,3 +17,11 @@ filegroup(
     srcs = glob(["BitwardenWatchShared/**/*.swift"]),
     visibility = ["//visibility:public"],
 )
+
+# GlobalTestHelpers is compiled into every project-pm.yml test bundle. No BUILD file in that dir: XcodeGen
+# would copy it into each test bundle's Resources.
+filegroup(
+    name = "GlobalTestHelpers",
+    srcs = glob(["GlobalTestHelpers/**/*.swift"]),
+    visibility = ["//visibility:public"],
+)

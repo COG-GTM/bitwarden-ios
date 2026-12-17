@@ -38,16 +38,17 @@ cp "$WORK/$(dirname "$CONFIG")/Generated/AutoMockable.generated.swift" "$OUT"
 def _sourcery_mocks_impl(ctx):
     out = ctx.actions.declare_file(ctx.attr.name + "/AutoMockable.generated.swift")
     sdk_srcs = depset(transitive = [d[_SwiftSrcsInfo].srcs for d in ctx.attr.sdk]).to_list()
+    lib_srcs = depset(transitive = [d[_SwiftSrcsInfo].srcs for d in ctx.attr.libs]).to_list()
     args = ctx.actions.args()
     args.add(ctx.executable._sourcery)
     args.add(ctx.file.config)
     args.add(out)
-    args.add_all(ctx.files.srcs + ctx.files._templates + [ctx.file.config])
+    args.add_all(ctx.files.srcs + lib_srcs + ctx.files._templates + [ctx.file.config])
     args.add_all(sdk_srcs, format_each = "sdk:%s")
     ctx.actions.run_shell(
         command = _COMMAND,
         arguments = [args],
-        inputs = depset(ctx.files.srcs + ctx.files._templates + [ctx.file.config] + sdk_srcs),
+        inputs = depset(ctx.files.srcs + lib_srcs + ctx.files._templates + [ctx.file.config] + sdk_srcs),
         tools = [ctx.executable._sourcery],
         outputs = [out],
         mnemonic = "Sourcery",
@@ -60,6 +61,10 @@ sourcery_mocks = rule(
     doc = "Runs `<pkg>/Sourcery/sourcery.yml` with the AutoMockable template and outputs AutoMockable.generated.swift.",
     attrs = {
         "config": attr.label(allow_single_file = [".yml"], mandatory = True),
+        "libs": attr.label_list(
+            aspects = [_swift_srcs_aspect],
+            doc = "Swift libraries from other packages whose sources the config lists by workspace path.",
+        ),
         "sdk": attr.label_list(
             aspects = [_swift_srcs_aspect],
             doc = "Swift libraries whose sources are exposed to the config as ${BITWARDEN_SDK_PATH}.",

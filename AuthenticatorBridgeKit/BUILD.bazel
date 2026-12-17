@@ -1,0 +1,87 @@
+load("@build_bazel_rules_apple//apple:ios.bzl", "ios_unit_test")
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+load("//bazel:sourcery.bzl", "sourcery_mocks")
+
+# Mirrors the `AuthenticatorBridgeKit`, `AuthenticatorBridgeKitMocks` and `AuthenticatorBridgeKitTests` targets in
+# project-bwk.yml (CommonTarget / MocksTarget / TestTarget templates in project-common.yml).
+
+# CommonTarget excludes.
+NON_FRAMEWORK = [
+    "**/*Tests.*",
+    "**/Fixtures/**",
+    "**/Mocks/**",
+    "**/Sourcery/**",
+    "**/TestHelpers/**",
+    "**/Tests/**",
+]
+
+SWIFT_STRICT_CONCURRENCY = ["-strict-concurrency=complete"]
+
+swift_library(
+    name = "AuthenticatorBridgeKit",
+    srcs = glob(
+        ["**/*.swift"],
+        exclude = NON_FRAMEWORK,
+    ),
+    # APPLICATION_EXTENSION_API_ONLY: true
+    copts = SWIFT_STRICT_CONCURRENCY + ["-application-extension"],
+    # Compiled to Bitwarden-Authenticator.momd and loaded via Bundle(for: AuthenticatorBridgeDataStore.self).
+    data = glob(["*.xcdatamodeld/**"]),
+    module_name = "AuthenticatorBridgeKit",
+    visibility = ["//visibility:public"],
+    deps = ["//BitwardenKit"],
+)
+
+sourcery_mocks(
+    name = "sourcery",
+    srcs = glob(
+        ["**/*.swift"],
+        exclude = ["Sourcery/Generated/**"],
+    ),
+    config = "Sourcery/sourcery.yml",
+)
+
+swift_library(
+    name = "AuthenticatorBridgeKitMocks",
+    testonly = True,
+    srcs = glob([
+        "**/Fixtures/**/*.swift",
+        "**/Mocks/**/*.swift",
+    ]) + [":sourcery"],
+    copts = SWIFT_STRICT_CONCURRENCY,
+    module_name = "AuthenticatorBridgeKitMocks",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":AuthenticatorBridgeKit",
+        "//BitwardenKit",
+        "//TestHelpers",
+    ],
+)
+
+swift_library(
+    name = "AuthenticatorBridgeKitTestsLib",
+    testonly = True,
+    srcs = glob([
+        "**/*Tests.swift",
+        "**/TestHelpers/**/*.swift",
+    ]),
+    copts = SWIFT_STRICT_CONCURRENCY,
+    module_name = "AuthenticatorBridgeKitTests",
+    deps = [
+        ":AuthenticatorBridgeKit",
+        ":AuthenticatorBridgeKitMocks",
+        "//BitwardenKit",
+        "//BitwardenKit:BitwardenKitMocks",
+        "//TestHelpers",
+    ],
+)
+
+ios_unit_test(
+    name = "AuthenticatorBridgeKitTests",
+    bundle_id = "com.8bit.AuthenticatorBridgeKitTests",
+    env = {"TZ": "UTC"},
+    infoplists = ["Tests/TestHelpers/Support/Info.plist"],
+    minimum_os_version = "15.0",
+    runner = "//bazel:test_runner",
+    deps = [":AuthenticatorBridgeKitTestsLib"],
+)

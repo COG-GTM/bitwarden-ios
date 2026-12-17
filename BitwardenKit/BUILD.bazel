@@ -1,0 +1,199 @@
+load("@build_bazel_rules_apple//apple:ios.bzl", "ios_unit_test")
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+load("//bazel:sourcery.bzl", "sourcery_mocks")
+
+# Mirrors the `BitwardenKit`, `BitwardenKitMocks`, `BitwardenKitTests`, `BitwardenKitSnapshotTests` and
+# `BitwardenKitViewInspectorTests` targets in project-bwk.yml (CommonTarget / MocksTarget / TestTarget /
+# SnapshotTestTarget / ViewInspectorTestTarget templates in project-common.yml) and Configs/BitwardenKit-*.xcconfig.
+
+config_setting(
+    name = "release",
+    values = {"compilation_mode": "opt"},
+)
+
+# CommonTarget excludes.
+NON_FRAMEWORK = [
+    "**/*Tests.*",
+    "**/.gitignore",
+    "**/Fixtures/**",
+    "**/Mocks/**",
+    "**/Sourcery/**",
+    "**/TestHelpers/**",
+    "**/Tests/**",
+    "**/__Snapshots__/**",
+]
+
+TEST_DEPS = [
+    ":BitwardenKit",
+    ":BitwardenKitMocks",
+    "//AuthenticatorBridgeKit:AuthenticatorBridgeKitMocks",
+    "//TestHelpers",
+]
+
+# "Generate SDK Version Info" pre-build script: runs Scripts/generate-sdk-version-info.sh against project-common.yml.
+genrule(
+    name = "sdk_version_info",
+    srcs = ["//:project-common.yml"],
+    outs = ["SDKVersionInfo/SDKVersionInfo.swift"],
+    cmd = """
+        WORK="$$(mktemp -d)"
+        trap 'rm -rf "$$WORK"' EXIT
+        mkdir -p "$$WORK/BitwardenKit/Core/Platform/Utilities"
+        cp $(location //:project-common.yml) "$$WORK/"
+        SRCROOT="$$WORK" $(location //:Scripts/generate-sdk-version-info.sh) > /dev/null
+        cp "$$WORK/BitwardenKit/Core/Platform/Utilities/SDKVersionInfo.swift" $@
+    """,
+    tools = ["//:Scripts/generate-sdk-version-info.sh"],
+)
+
+swift_library(
+    name = "BitwardenKit",
+    srcs = glob(
+        ["**/*.swift"],
+        exclude = NON_FRAMEWORK + ["Core/Platform/Utilities/SDKVersionInfo.swift"],
+    ) + [":sdk_version_info"],
+    # APPLICATION_EXTENSION_API_ONLY: true; SWIFT_ACTIVE_COMPILATION_CONDITIONS += $(BITWARDEN_FLAGS).
+    copts = ["-application-extension"] + select({
+        ":release": [],
+        "//conditions:default": ["-DDEBUG_MENU"],
+    }),
+    # public_suffix_list.dat, loaded via Bundle(for: DomainName.self).
+    data = glob(
+        ["**/*"],
+        exclude = NON_FRAMEWORK + [
+            "**/*.swift",
+            "**/Info.plist",
+            "BUILD.bazel",
+        ],
+    ),
+    module_name = "BitwardenKit",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//BitwardenResources",
+        "//Networking",
+        "@swiftpkg_sdk_swift//:BitwardenSdk",
+        "@swiftpkg_swiftui_introspect//:SwiftUIIntrospect",
+    ],
+)
+
+sourcery_mocks(
+    name = "sourcery",
+    srcs = glob(
+        ["**/*.swift"],
+        exclude = [
+            "Core/Platform/Utilities/SDKVersionInfo.swift",
+            "Sourcery/Generated/**",
+        ],
+    ),
+    config = "Sourcery/sourcery.yml",
+)
+
+swift_library(
+    name = "BitwardenKitMocks",
+    testonly = True,
+    srcs = glob([
+        "**/Fixtures/**/*.swift",
+        "**/Mocks/**/*.swift",
+    ]) + [":sourcery"],
+    # JSON / text fixtures, loaded via BitwardenKitMocksBundleFinder.
+    data = glob(
+        [
+            "**/Fixtures/**",
+            "**/Mocks/**",
+        ],
+        exclude = [
+            "**/*.swift",
+            "**/Info.plist",
+        ],
+    ),
+    module_name = "BitwardenKitMocks",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":BitwardenKit",
+        "//BitwardenSdkMocks",
+        "//TestHelpers",
+        "@swiftpkg_sdk_swift//:BitwardenSdk",
+    ],
+)
+
+swift_library(
+    name = "BitwardenKitTestsLib",
+    testonly = True,
+    srcs = glob(
+        [
+            "**/*Tests.swift",
+            "**/TestHelpers/**/*.swift",
+        ],
+        exclude = [
+            "**/*SnapshotTests.swift",
+            "**/*ViewInspectorTests.swift",
+            # Its inline snapshots list the dynamic frameworks Xcode links; Bazel links them statically into the bundle.
+            "**/ErrorReportBuilderTests.swift",
+        ],
+    ),
+    module_name = "BitwardenKitTests",
+    deps = TEST_DEPS + [
+        "@swiftpkg_sdk_swift//:BitwardenSdk",
+        "@swiftpkg_swift_snapshot_testing//:InlineSnapshotTesting",
+    ],
+)
+
+ios_unit_test(
+    name = "BitwardenKitTests",
+    bundle_id = "com.8bit.BitwardenKitTests",
+    env = {"TZ": "UTC"},
+    infoplists = ["Application/TestHelpers/Support/Info.plist"],
+    minimum_os_version = "15.0",
+    runner = "//bazel:test_runner",
+    deps = [":BitwardenKitTestsLib"],
+)
+
+swift_library(
+    name = "BitwardenKitSnapshotTestsLib",
+    testonly = True,
+    srcs = glob([
+        "**/*SnapshotTests.swift",
+        "**/TestHelpers/**/*.swift",
+    ]),
+    module_name = "BitwardenKitSnapshotTests",
+    deps = TEST_DEPS + ["@swiftpkg_swift_snapshot_testing//:SnapshotTesting"],
+)
+
+ios_unit_test(
+    name = "BitwardenKitSnapshotTests",
+    bundle_id = "com.8bit.BitwardenKitSnapshotTests",
+    data = glob(["**/__Snapshots__/**"]),
+    # Every snapshot test is currently `disabletest_*`, as in the Xcode project.
+    env = {
+        "ERROR_ON_NO_TESTS_RAN": "0",
+        "TZ": "UTC",
+    },
+    infoplists = ["Application/TestHelpers/Support/Info.plist"],
+    minimum_os_version = "15.0",
+    runner = "//bazel:test_runner",
+    deps = [":BitwardenKitSnapshotTestsLib"],
+)
+
+swift_library(
+    name = "BitwardenKitViewInspectorTestsLib",
+    testonly = True,
+    srcs = glob([
+        "**/*ViewInspectorTests.swift",
+        "**/TestHelpers/**/*.swift",
+    ]),
+    module_name = "BitwardenKitViewInspectorTests",
+    deps = TEST_DEPS + [
+        "//ViewInspectorTestHelpers",
+        "@swiftpkg_viewinspector//:ViewInspector",
+    ],
+)
+
+ios_unit_test(
+    name = "BitwardenKitViewInspectorTests",
+    bundle_id = "com.8bit.BitwardenKitViewInspectorTests",
+    env = {"TZ": "UTC"},
+    infoplists = ["Application/TestHelpers/Support/Info.plist"],
+    minimum_os_version = "15.0",
+    runner = "//bazel:test_runner",
+    deps = [":BitwardenKitViewInspectorTestsLib"],
+)

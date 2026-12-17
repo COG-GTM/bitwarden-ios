@@ -1,0 +1,20 @@
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+load("//bazel:sourcery.bzl", "sourcery_mocks")
+
+# Mirrors the `BitwardenSdkMocks` framework target in project-bwk.yml (CommonTarget + SourceryTarget).
+
+sourcery_mocks(
+    name = "sourcery",
+    srcs = glob(["*.swift"]),
+    config = "Sourcery/sourcery.yml",
+    # Stands in for BITWARDEN_SDK_PATH (the sdk-swift SPM checkout) in Sourcery/sourcery.yml.
+    sdk = ["@swiftpkg_sdk_swift//:BitwardenSdk"],
+)
+
+swift_library(
+    name = "BitwardenSdkMocks",
+    srcs = glob(["*.swift"]) + [":sourcery"],
+    module_name = "BitwardenSdkMocks",
+    visibility = ["//visibility:public"],
+    deps = ["@swiftpkg_sdk_swift//:BitwardenSdk"],
+)

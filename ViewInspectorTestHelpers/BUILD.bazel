@@ -1,0 +1,12 @@
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+
+# Mirrors the `ViewInspectorTestHelpers` framework target in project-bwk.yml (ENABLE_TESTING_SEARCH_PATHS -> testonly).
+
+swift_library(
+    name = "ViewInspectorTestHelpers",
+    testonly = True,
+    srcs = glob(["**/*.swift"]),
+    module_name = "ViewInspectorTestHelpers",
+    visibility = ["//visibility:public"],
+    deps = ["@swiftpkg_viewinspector//:ViewInspector"],
+)

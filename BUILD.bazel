@@ -1,2 +1,9 @@
 # Root package for the Bazel build. Module BUILD files live in each module directory.
 exports_files(glob(["swiftgen-*.yml"]))
+
+# Inputs for the Sourcery / SDK version info generation (//bazel:sourcery.bzl, //BitwardenKit:sdk_version_info).
+exports_files([
+    "Scripts/generate-sdk-version-info.sh",
+    "Sourcery/Templates/AutoMockable.stencil",
+    "project-common.yml",
+])

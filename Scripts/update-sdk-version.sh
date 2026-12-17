@@ -30,7 +30,7 @@ echo "✅ Updated revision in $PACKAGE_RESOLVED"
 
 # Update the Bazel SwiftPM pins (rules_swift_package_manager)
 BAZEL_HASH=$(jq -r '.pins[] | select(.identity == "sdk-swift") | .state.revision' bazel/spm/Package.resolved)
-for BAZEL_FILE in bazel/spm/Package.swift bazel/spm/Package.resolved; do
+for BAZEL_FILE in bazel/spm/Package.swift bazel/spm/Package.resolved MODULE.bazel.lock; do
     echo "🔧 Updating revision in $BAZEL_FILE..."
     sed -i.bak "s/$BAZEL_HASH/$SDK_SWIFT_REF/g" "$BAZEL_FILE"
     echo "✅ Updated revision in $BAZEL_FILE"
